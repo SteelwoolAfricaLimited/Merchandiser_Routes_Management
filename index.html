@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Steelwool Routes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#26343f">
+<meta name="description" content="Steelwool (Africa) Limited — Merchandiser Routes Management">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SW Routes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="offline">You are offline — reconnect to load or save data.</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><i></i><b>Steelwool (Africa) Limited</b><span>Merchandiser Routes Management</span></div>
+    <label class="qsel">Quarter<select id="qsel" onchange="setQuarter(this.value)"></select></label>
+    <button class="nav on" data-tab="dash">Dashboard &amp; Insights</button>
+    <button class="nav" data-tab="report">Chain Reports</button>
+    <button class="nav" data-tab="branches">Branches <span class="n" id="n-branches"></span></button>
+    <button class="nav" data-tab="nm">Not Merchandised <span class="n" id="n-nm"></span></button>
+    <button class="nav" data-tab="visits">Visits &amp; Frequency</button>
+    <button class="nav" data-tab="rev">Route Revisions</button>
+    <button class="nav" data-tab="settings" id="nav-settings" style="display:none">Reps &amp; Settings</button>
+    <div class="foot" id="foot">Loading…</div>
+  </aside>
+  <main class="main"><div id="view"></div></main>
+</div>
+<div id="login" style="display:none"><div class="lbox">
+  <i></i><b>Steelwool (Africa) Limited</b><span>Merchandiser Routes Management</span>
+  <label>Access code<input id="l-code" type="password" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()"></label>
+  <div id="l-msg"></div>
+  <button class="btn pri" onclick="doLogin()">Sign in</button>
+</div></div>
+<div id="busy">Working…</div>
+<div id="toast"></div>
+<div id="modal"></div>
+<button id="install" type="button">Install app</button>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script src="pwa.js"></script>
+</body>
+</html>
