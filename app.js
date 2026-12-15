@@ -94,7 +94,7 @@ function build() {
   d.branches.forEach(b => {
     const k = keyOf(b.chain, b.branch), c = cur[k], p = prv[k];
     items.push({chain: b.chain, branch: b.branch, region: b.region, closed: b.closed, closedPrev: b.closedPrev, note: b.note, k,
-      list: c ? 'plan' : 'nm', merch: !!c, route: c ? c.route : '', basis: c ? c.basis : '', cm: c ? c.target : 0, cq: c ? c.target * 3 : 0,
+      list: c ? 'plan' : 'nm', merch: !!c, route: c ? c.route : '', basis: c ? c.basis : '', cm: c ? c.target : 0, cq: c ? c.target * 3 : 0, wk: c && c.weekly != null ? c.weekly : null,
       prev: p ? p.route : '', pm: p ? p.target : 0, pq: p ? p.target * 3 : 0, hadPrev: !!p});
   });
   $('#qsel').innerHTML = d.quarters.map(q => '<option value="' + q.id + '"' + (q.id === qd.id ? ' selected' : '') + '>' + esc(q.label) + (q.started ? '' : ' (not started)') + '</option>').join('');
@@ -392,7 +392,7 @@ function rBranches() {
     '<label>List<select onchange="S.blist=this.value;render()"><option value="">Merchandised + Not merchandised</option><option value="plan"' + (S.blist === 'plan' ? ' selected' : '') + '>Merchandised only</option><option value="nm"' + (S.blist === 'nm' ? ' selected' : '') + '>Not Merchandised only</option></select></label>' +
     '<label>Status<select onchange="S.bstatus=this.value;render()"><option value="active">Active</option><option value="closed"' + (S.bstatus === 'closed' ? ' selected' : '') + '>Closed</option><option value="all"' + (S.bstatus === 'all' ? ' selected' : '') + '>All</option></select></label>' +
     '<label>Search<input id="bq" value="' + esc(S.bq) + '" placeholder="branch, route…" oninput="S.bq=this.value;clearTimeout(window._bt);window._bt=setTimeout(()=>{render();const e=$(\'#bq\');e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)"></label></div>';
-  if (n) h += '<div class="sel-bar"><b>' + n + ' selected</b><button class="btn sm" data-a="bulk-revise">Revise route</button><button class="btn sm" data-a="bulk-close">Mark closed</button><button class="btn sm" data-a="bulk-open">Reopen</button><button class="btn sm" data-a="bulk-unassign">Move to Not Merchandised</button><button class="btn sm" data-a="bulk-assign">Assign to route…</button><button class="btn sm" data-a="bulk-delete">Delete</button><button class="btn sm" data-a="clearsel">Clear</button></div>';
+  if (n) h += '<div class="sel-bar"><b>' + n + ' selected</b><button class="btn sm" data-a="bulk-revise">Revise route</button><button class="btn sm" data-a="bulk-weekly">Set weekly visits</button><button class="btn sm" data-a="bulk-close">Mark closed</button><button class="btn sm" data-a="bulk-open">Reopen</button><button class="btn sm" data-a="bulk-unassign">Move to Not Merchandised</button><button class="btn sm" data-a="bulk-assign">Assign to route…</button><button class="btn sm" data-a="bulk-delete">Delete</button><button class="btn sm" data-a="clearsel">Clear</button></div>';
   h += '<div class="card" style="padding:0"><div class="tw"><table><thead><tr><th><input type="checkbox" data-selall></th><th>Chain</th><th>Branch</th><th>Status</th><th>Route</th><th>Route in ' + esc(S.ql.p) + '</th><th>Basis</th><th>Region</th><th class="r">' + esc(S.ql.p) + ' monthly</th><th class="r">' + esc(S.ql.c) + ' monthly</th><th class="r">' + esc(S.ql.c) + ' quarterly</th><th></th></tr></thead><tbody>' +
     shown.map(i => '<tr class="' + (i.closed ? 'closed' : '') + '"><td><input type="checkbox" data-sel="' + esc(i.k) + '"' + (S.sel[i.k] ? ' checked' : '') + '></td><td>' + esc(i.chain) + '</td><td><b>' + esc(i.branch) + '</b></td><td>' + (i.closed ? '<span class="chip bad">Closed</span>' : i.merch ? '<span class="chip ok">Merchandised</span>' : '<span class="chip warn">Not merchandised</span>') + '</td><td>' + esc(i.route) + '</td><td>' + (i.prev && i.prev !== i.route ? esc(i.prev) : '<span class="muted">' + esc(i.prev) + '</span>') + '</td><td>' + esc(i.basis) + '</td><td>' + esc(i.region) + '</td><td class="r">' + (i.hadPrev ? fmt(i.pm) : '') + '</td><td class="r">' + (i.merch ? fmt(i.cm) : '') + '</td><td class="r">' + (i.merch ? fmt(i.cq) : '') + '</td><td><button class="btn sm" data-a="edit" data-k="' + esc(i.k) + '">Edit</button> ' + (i.closed ? '<button class="btn sm" data-a="reopen" data-k="' + esc(i.k) + '">Reopen</button>' : '<button class="btn sm bad" data-a="close" data-k="' + esc(i.k) + '">Close</button>') + '</td></tr>').join('') +
     (shown.length ? '' : '<tr><td colspan="12" class="empty">No branches match.</td></tr>') + '</tbody></table></div></div>' +
@@ -419,17 +419,24 @@ function rNM() {
 /* ================= VISITS ================= */
 function rVisits() {
   const F = S.f, M = flt(S.active.filter(i => i.merch), F).sort((a, b) => natural(a.chain, b.chain) || natural(a.route, b.route) || natural(a.branch, b.branch));
-  const W = S.stats ? S.stats.totalWeeks : 0;
+  const W = S.stats ? S.stats.totalWeeks : 0, L = S.ql;
   let rows = M; if (F.unvisited) rows = M.filter(i => !stat(i.k).visits);
-  let h = header('Visits &amp; Frequency', 'Record outlet visits and see how many days and weeks each branch was covered', '<button class="btn pri" data-a="visit">+ Record visit(s)</button>');
+  const qv = i => i.wk ? i.wk * 12 : 0, yld = i => qv(i) ? i.cq / qv(i) : null;
+  const withF = rows.filter(i => qv(i) > 0), noF = rows.length - withF.length;
+  const totWk = sum(rows, i => i.wk || 0), totQv = sum(rows, qv), totYield = totQv ? sum(withF, i => i.cq) / totQv : null;
+  let h = header('Visits &amp; Frequency', esc(L.c) + ' · planned visit frequency and yield per visit · record outlet visits below', '<button class="btn pri" data-a="visit">+ Record visit(s)</button>');
   h += filterBar({route: 1, period: 1, extra: '<label>Show<select onchange="S.f.unvisited=this.value===\'1\';render()"><option value="0">All branches</option><option value="1"' + (F.unvisited ? ' selected' : '') + '>Not visited only</option></select></label>'});
   const vis = M.filter(i => stat(i.k).visits);
-  h += '<div class="kpis"><div class="kpi"><small>Branches in view</small><b>' + M.length + '</b><span>merchandised &amp; active</span></div><div class="kpi g"><small>Visited</small><b>' + vis.length + '</b><span>' + pct(vis.length, M.length) + '% of branches</span></div><div class="kpi r"><small>Not visited</small><b>' + (M.length - vis.length) + '</b><span>in selected period</span></div><div class="kpi"><small>Total visits</small><b>' + sum(M, i => stat(i.k).visits) + '</b><span>' + (W ? (sum(M, i => stat(i.k).visits) / W).toFixed(1) : 0) + ' per week</span></div></div>';
-  h += '<p class="legend">Period has ' + (S.stats ? S.stats.totalDays : 0) + ' days / ' + W + ' week(s). <span class="chip ok">On track</span> visited in ≥ 75% of weeks · <span class="chip warn">Low</span> visited, but in fewer weeks · <span class="chip bad">None</span> no visit.</p>';
-  h += '<div class="card" style="padding:0"><div class="tw"><table><thead><tr><th>Chain</th><th>Route</th><th>Branch</th><th>Region</th><th class="r">Visits</th><th class="r">Days visited</th><th class="r">Weeks visited</th><th class="r">Week cover</th><th>Last visit</th><th>Status</th></tr></thead><tbody>' +
-    rows.map(i => { const s = stat(i.k), wc = pct(s.weeks, W), st = !s.visits ? '<span class="chip bad">None</span>' : wc >= 75 ? '<span class="chip ok">On track</span>' : '<span class="chip warn">Low</span>';
-      return '<tr><td>' + esc(i.chain) + '</td><td>' + esc(i.route) + '</td><td><b>' + esc(i.branch) + '</b></td><td>' + esc(i.region) + '</td><td class="r">' + s.visits + '</td><td class="r">' + s.days + '</td><td class="r">' + s.weeks + ' / ' + W + '</td><td class="r">' + wc + '%</td><td>' + (s.last || '—') + '</td><td>' + st + '</td></tr>'; }).join('') +
-    (rows.length ? '' : '<tr><td colspan="10" class="empty">Nothing to show.</td></tr>') + '</tbody></table></div></div>';
+  h += '<div class="kpis"><div class="kpi"><small>Branches in view</small><b>' + rows.length + '</b><span>merchandised &amp; active</span></div>' +
+    '<div class="kpi"><small>Planned visits per week</small><b>' + fmt(totWk) + '</b><span>all branches in view</span></div>' +
+    '<div class="kpi a"><small>Planned visits per quarter</small><b>' + fmt(totQv) + '</b><span>weekly × 12</span></div>' +
+    '<div class="kpi"><small>Avg yield per visit</small><b>' + (totYield == null ? '—' : fmt(totYield)) + '</b><span>' + esc(L.c) + ' quarterly target ÷ quarterly visits</span></div>' +
+    '<div class="kpi g"><small>Visited in period</small><b>' + vis.length + '</b><span>' + pct(vis.length, M.length) + '% of branches · ' + (M.length - vis.length) + ' not visited</span></div></div>';
+  h += '<p class="legend">Quarterly visit frequency = weekly visit frequency × 12. Avg yield per visit = ' + esc(L.c) + ' quarterly target ÷ quarterly visit frequency.' +
+    (noF ? ' <span class="chip warn">' + noF + ' branch(es) have no weekly frequency set</span> — set it with <b>Branches → select → Set weekly visits</b>.' : '') + '</p>';
+  h += '<div class="card" style="padding:0"><div class="tw"><table><thead><tr><th>Chain</th><th>Route</th><th>Branch</th><th>Region</th><th class="r">Weekly visit frequency</th><th class="r">Quarterly visit frequency</th><th class="r">Monthly target</th><th class="r">Quarterly target</th><th class="r">Avg yield per visit</th></tr></thead><tbody>' +
+    rows.map(i => '<tr><td>' + esc(i.chain) + '</td><td>' + esc(i.route) + '</td><td><b>' + esc(i.branch) + '</b></td><td>' + esc(i.region) + '</td><td class="r">' + (i.wk == null ? '<span class="muted">—</span>' : fmt(i.wk)) + '</td><td class="r">' + (qv(i) ? fmt(qv(i)) : '<span class="muted">—</span>') + '</td><td class="r">' + fmt(i.cm) + '</td><td class="r">' + fmt(i.cq) + '</td><td class="r"><b>' + (yld(i) == null ? '<span class="muted">—</span>' : fmt(yld(i))) + '</b></td></tr>').join('') +
+    (rows.length ? '<tr class="tot"><td>TOTAL</td><td></td><td></td><td></td><td class="r">' + fmt(totWk) + '</td><td class="r">' + fmt(totQv) + '</td><td class="r">' + fmt(sum(rows, i => i.cm)) + '</td><td class="r">' + fmt(sum(rows, i => i.cq)) + '</td><td class="r">' + (totYield == null ? '—' : fmt(totYield)) + '</td></tr>' : '<tr><td colspan="9" class="empty">Nothing to show.</td></tr>') + '</tbody></table></div></div>';
   h += '<div class="card"><h2>Visit log (' + esc(S.period.from) + ' → ' + esc(S.period.to) + ')</h2><div id="vlog">' + vlogHtml() + '</div></div>';
   return h;
 }
@@ -527,7 +534,7 @@ function addForm(nm) {
     routeList() + '<div class="form"><label>Chain<select id="f-chain">' + optList(S.data.chains, S.f.chain) + '</select></label><label>Branch name<input id="f-branch" placeholder="e.g. NAIVAS WESTGATE"></label>' +
     '<label class="full">Merchandising status in ' + esc(S.ql.c) + '<select id="f-merch" onchange="$(\'#mfields\').style.display=this.value===\'1\'?\'contents\':\'none\'"><option value="1"' + (nm ? '' : ' selected') + '>Merchandised — add to the ' + esc(S.ql.c) + ' plan</option><option value="0"' + (nm ? ' selected' : '') + '>Not merchandised — add to the Not Merchandised list</option></select></label>' +
     '<div id="mfields" style="display:' + (nm ? 'none' : 'contents') + '"><label>Route<input id="f-route" list="routes" onchange="suggestRegion()" placeholder="Pick or type a route"></label><label>Basis<select id="f-basis">' + optList(S.data.bases) + '</select></label>' +
-    '<label>' + esc(S.ql.c) + ' monthly target (KES)<input id="f-target" type="number" min="0" oninput="targetHint()"><span class="hint" id="th"></span></label></div>' +
+    '<label>' + esc(S.ql.c) + ' monthly target (KES)<input id="f-target" type="number" min="0" oninput="targetHint()"><span class="hint" id="th"></span></label><label>Weekly visits<input id="f-weekly" type="number" min="0" step="0.5" placeholder="e.g. 2"></label></div>' +
     '<label>Region<select id="f-region">' + optList(S.data.regions, 'Nairobi') + '</select></label><label>Note (optional)<input id="f-note"></label></div>',
     '<button class="btn" data-a="mclose">Cancel</button><button class="btn pri" data-a="save-add">Save branch</button>');
 }
@@ -536,7 +543,7 @@ function editForm(k) {
   const i = S.byKey[k], L = S.ql;
   const was = i.hadPrev ? '<span class="hint">' + esc(L.p) + ': ' + esc(i.prev) + ' · KES ' + fmt(i.pm) + ' monthly</span>' : (S.hasPrev ? '<span class="hint">Not on the ' + esc(L.p) + ' plan</span>' : '');
   openModal('Edit ' + esc(i.branch) + ' — ' + esc(L.c), routeList() + '<div class="form"><label>Chain<select id="f-chain">' + optList(S.data.chains, i.chain) + '</select></label><label>Branch name<input id="f-branch" value="' + esc(i.branch) + '"></label>' +
-    (i.merch ? '<label>' + esc(L.c) + ' route<input id="f-route" list="routes" value="' + esc(i.route) + '">' + was + '</label><label>Basis<select id="f-basis">' + optList(S.data.bases, i.basis) + '</select></label><label>' + esc(L.c) + ' monthly target<input id="f-target" type="number" min="0" value="' + i.cm + '" oninput="targetHint()"><span class="hint" id="th"></span></label>' : '') +
+    (i.merch ? '<label>' + esc(L.c) + ' route<input id="f-route" list="routes" value="' + esc(i.route) + '">' + was + '</label><label>Basis<select id="f-basis">' + optList(S.data.bases, i.basis) + '</select></label><label>' + esc(L.c) + ' monthly target<input id="f-target" type="number" min="0" value="' + i.cm + '" oninput="targetHint()"><span class="hint" id="th"></span></label><label>Weekly visits<input id="f-weekly" type="number" min="0" step="0.5" value="' + (i.wk == null ? '' : i.wk) + '"></label>' : '') +
     '<label>Region<select id="f-region">' + optList(S.data.regions, i.region) + '</select></label><label>Note for change log<input id="f-note" placeholder="e.g. route revised for ' + esc(L.c) + '"></label></div>' +
     '<p class="hint">Route, basis and target changes apply to ' + esc(L.c) + ' only. Name, chain and region apply to every quarter.</p>',
     '<button class="btn" data-a="mclose">Cancel</button><button class="btn pri" data-a="save-edit" data-k="' + esc(k) + '">Save changes</button>');
@@ -551,6 +558,12 @@ function reviseForm(keys) {
   openModal('Revise route — ' + esc(S.ql.c), routeList() + '<p>Move <b>' + keys.length + '</b> branch(es) to a new route for <b>' + esc(S.ql.c) + '</b>.' + (S.hasPrev ? ' ' + esc(S.ql.p) + ' keeps its routes, so the two quarters can be compared.' : '') + '</p><div class="form"><label>New route<input id="f-route" list="routes" placeholder="Pick or type a route"></label><label>Reason (optional)<input id="f-note"></label></div>',
     '<button class="btn" data-a="mclose">Cancel</button><button class="btn pri" data-a="save-revise" data-keys="' + esc(JSON.stringify(keys)) + '">Move branches</button>');
 }
+function weeklyForm(keys) {
+  const chains = Array.from(new Set(keys.map(k => S.byKey[k].chain)));
+  openModal('Set weekly visit frequency — ' + esc(S.ql.c), '<p>Applies to <b>' + keys.length + '</b> branch(es) of ' + esc(chains.join(', ')) + ' for <b>' + esc(S.ql.c) + '</b>. Tip: filter the Branches tab by chain and tick the top checkbox to set a whole chain at once.</p>' +
+    '<div class="form"><label>Weekly visits per branch<input id="f-weekly" type="number" min="0" step="0.5" placeholder="e.g. 2"><span class="hint">Quarterly visits = weekly × 12. Leave blank to clear.</span></label><label>Note (optional)<input id="f-note"></label></div>',
+    '<button class="btn" data-a="mclose">Cancel</button><button class="btn pri" data-a="save-weekly" data-keys="' + esc(JSON.stringify(keys)) + '">Save</button>');
+}
 function startForm() {
   const qd = S.data.quarter;
   openModal('Start ' + esc(qd.label), '<p>Copies the <b>' + esc(qd.prevLabel) + '</b> plan into <b>' + esc(qd.label) + '</b> for ' + (isSuper() ? 'every chain without a ' + esc(qd.label) + ' plan' : esc(qd.pending.join(', '))) + ': same route, basis and monthly target, for active branches only. ' + esc(qd.prevLabel) + ' is not changed.</p>' +
@@ -561,9 +574,9 @@ function assignForm(keys) {
   const items = keys.map(k => S.byKey[k]).filter(i => i && !i.merch);
   if (!items.length) { toast('Select branches from the Not Merchandised list.', true); return; }
   openModal('Add to the ' + esc(S.ql.c) + ' plan', routeList() + '<p>These branches join the <b>' + esc(S.ql.c) + '</b> plan with the route and target you set here.</p>' +
-    '<div class="bar"><label>Apply route to all<input id="all-route" list="routes" oninput="document.querySelectorAll(\'.ar\').forEach(e=>e.value=this.value)"></label><label>Apply basis to all<select onchange="document.querySelectorAll(\'.ab\').forEach(e=>e.value=this.value)">' + optList(S.data.bases) + '</select></label><label>Apply monthly target to all<input type="number" min="0" oninput="document.querySelectorAll(\'.aq\').forEach(e=>e.value=this.value)"></label></div>' +
-    '<div class="tw"><table><thead><tr><th>Chain</th><th>Branch</th><th>Route</th><th>Basis</th><th>' + esc(S.ql.c) + ' monthly target</th></tr></thead><tbody>' +
-    items.map(i => '<tr data-k="' + esc(i.k) + '"><td>' + esc(i.chain) + '</td><td><b>' + esc(i.branch) + '</b></td><td><input class="ar" list="routes"></td><td><select class="ab">' + optList(S.data.bases) + '</select></td><td><input class="aq" type="number" min="0" style="width:110px"></td></tr>').join('') + '</tbody></table></div>',
+    '<div class="bar"><label>Apply route to all<input id="all-route" list="routes" oninput="document.querySelectorAll(\'.ar\').forEach(e=>e.value=this.value)"></label><label>Apply basis to all<select onchange="document.querySelectorAll(\'.ab\').forEach(e=>e.value=this.value)">' + optList(S.data.bases) + '</select></label><label>Apply monthly target to all<input type="number" min="0" oninput="document.querySelectorAll(\'.aq\').forEach(e=>e.value=this.value)"></label><label>Apply weekly visits to all<input type="number" min="0" step="0.5" oninput="document.querySelectorAll(\'.aw\').forEach(e=>e.value=this.value)"></label></div>' +
+    '<div class="tw"><table><thead><tr><th>Chain</th><th>Branch</th><th>Route</th><th>Basis</th><th>' + esc(S.ql.c) + ' monthly target</th><th>Weekly visits</th></tr></thead><tbody>' +
+    items.map(i => '<tr data-k="' + esc(i.k) + '"><td>' + esc(i.chain) + '</td><td><b>' + esc(i.branch) + '</b></td><td><input class="ar" list="routes"></td><td><select class="ab">' + optList(S.data.bases) + '</select></td><td><input class="aq" type="number" min="0" style="width:110px"></td><td><input class="aw" type="number" min="0" step="0.5" style="width:80px"></td></tr>').join('') + '</tbody></table></div>',
     '<button class="btn" data-a="mclose">Cancel</button><button class="btn pri" data-a="save-assign">Add ' + items.length + ' branch(es)</button>', true);
 }
 function visitForm() {
@@ -605,6 +618,8 @@ document.addEventListener('click', async ev => {
   if (a === 'reopen') return closeForm([k], false);
   if (a === 'assign') return assignForm([k]);
   if (a === 'clearsel') { S.sel = {}; return render(); }
+  if (a === 'bulk-weekly') { if (selKeys().some(x => !S.byKey[x].merch)) return toast('Only branches on the ' + S.ql.c + ' plan have a visit frequency.', true); return weeklyForm(selKeys()); }
+  if (a === 'save-weekly') { const keys = JSON.parse(el.dataset.keys); return act('setFrequency', S.quarter, keys.map(x => ({chain: S.byKey[x].chain, branch: S.byKey[x].branch})), val('f-weekly'), val('f-note')); }
   if (a === 'bulk-revise') { if (selKeys().some(x => !S.byKey[x].merch)) return toast('Only branches on the ' + S.ql.c + ' plan can be revised. Use Assign for Not Merchandised branches.', true); return reviseForm(selKeys()); }
   if (a === 'bulk-close') return closeForm(selKeys(), true);
   if (a === 'bulk-open') return closeForm(selKeys(), false);
@@ -626,13 +641,13 @@ document.addEventListener('click', async ev => {
 
   if (a === 'save-add') {
     const m = val('f-merch') === '1';
-    return act('addBranch', S.quarter, {chain: val('f-chain'), branch: val('f-branch'), region: val('f-region'), merchandised: m, route: val('f-route'), basis: val('f-basis'), target: val('f-target'), note: val('f-note')});
+    return act('addBranch', S.quarter, {chain: val('f-chain'), branch: val('f-branch'), region: val('f-region'), merchandised: m, route: val('f-route'), basis: val('f-basis'), target: val('f-target'), weekly: val('f-weekly'), note: val('f-note')});
   }
-  if (a === 'save-edit') { const i = S.byKey[k]; return act('updateBranch', S.quarter, {list: i.list, chain0: i.chain, branch0: i.branch, chain: val('f-chain'), branch: val('f-branch'), region: val('f-region'), route: val('f-route'), basis: val('f-basis'), target: val('f-target'), note: val('f-note')}); }
+  if (a === 'save-edit') { const i = S.byKey[k]; return act('updateBranch', S.quarter, {list: i.list, chain0: i.chain, branch0: i.branch, chain: val('f-chain'), branch: val('f-branch'), region: val('f-region'), route: val('f-route'), basis: val('f-basis'), target: val('f-target'), weekly: val('f-weekly'), note: val('f-note')}); }
   if (a === 'save-close') { const keys = JSON.parse(el.dataset.keys); return act('setClosed', S.quarter, keys.map(toItem), el.dataset.closed === '1', val('f-note')); }
   if (a === 'save-revise') { const keys = JSON.parse(el.dataset.keys); const r = val('f-route'); return act('reviseRoutes', S.quarter, keys.map(x => ({chain: S.byKey[x].chain, branch: S.byKey[x].branch, route: r})), val('f-note')); }
   if (a === 'save-assign') {
-    const items = [...document.querySelectorAll('#modal tbody tr[data-k]')].map(tr => { const i = S.byKey[tr.dataset.k]; return {chain: i.chain, branch: i.branch, route: $('.ar', tr).value, basis: $('.ab', tr).value, target: $('.aq', tr).value}; });
+    const items = [...document.querySelectorAll('#modal tbody tr[data-k]')].map(tr => { const i = S.byKey[tr.dataset.k]; return {chain: i.chain, branch: i.branch, route: $('.ar', tr).value, basis: $('.ab', tr).value, target: $('.aq', tr).value, weekly: $('.aw', tr).value}; });
     return act('assignToRoute', S.quarter, items, 'Assigned from Not Merchandised');
   }
   if (a === 'save-visit') {
