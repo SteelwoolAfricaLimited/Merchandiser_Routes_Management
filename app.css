@@ -124,6 +124,11 @@ tr.sub:hover td{background:#f5f7f9}
 .qsel select option{color:#1b232b}
 .warnbox{background:var(--warn-soft);border-color:#e9cf9a;color:#6b4300}
 .warnbox .btn{margin-left:10px}
+/* ---- logo ---- */
+.logochip{background:#fff;border-radius:8px;padding:8px 10px;margin-bottom:10px;display:flex;align-items:center;justify-content:center}
+.logochip img{display:block;width:100%;max-width:150px;height:auto}
+#login .llogo{display:block;width:78%;max-width:260px;height:auto;margin:2px auto 14px}
+#login .lbox b,#login .lbox span{text-align:center}
 /* ---- sign-in ---- */
 #login{position:fixed;inset:0;background:var(--steel);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px}
 #login .lbox{background:#fff;border-radius:12px;padding:28px 26px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:6px}
