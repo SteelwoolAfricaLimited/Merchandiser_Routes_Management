@@ -1,7 +1,7 @@
 /* Service worker: keeps the app shell available offline and quick to open.
    Data always comes live from the Apps Script server (never cached), so figures are never stale.
    Bump VERSION whenever you upload new app files so phones pick up the update. */
-const VERSION = 'swr-v4';
+const VERSION = 'swr-v5';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'pwa.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
 

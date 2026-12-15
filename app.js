@@ -326,11 +326,11 @@ function rReport() {
   const R = reportData(), F = S.f, v = F.view, L = S.ql, showQ3 = S.hasPrev && v !== 'cm', showQ4 = v !== 'pm';
   const chains = S.data.chains.filter(c => (!F.chain || c === F.chain) && (R.M.some(i => i.chain === c) || R.N.some(i => i.chain === c)));
   const T = tot(R.M);
-  const nTgt = (showQ3 ? 2 : 0) + (showQ4 ? 2 : 0), nCols = 3 + nTgt + 4;
+  const nTgt = (showQ3 ? 2 : 0) + (showQ4 ? 2 : 0), nCols = 3 + nTgt + 1;
   let h = header('Chain Reports', esc(L.c) + ' · merchandised and not-merchandised branches per chain · closed branches excluded',
     '<button class="btn" onclick="exportCSV()">Download CSV</button> <button class="btn dark" onclick="window.print()">Print / Save PDF</button>');
-  h += filterBar({route: 1, basis: 1, view: 1, period: 1});
-  h += '<p class="legend noprint">Quarterly target = monthly target × 3. Visit columns use the visit period selected above (days = distinct dates visited, weeks = distinct Mon–Sun weeks visited out of ' + (S.stats ? S.stats.totalWeeks : '–') + ').' + (R.hideNM ? ' <b>Not-merchandised branches are hidden while a route or basis filter is set.</b>' : '') + '</p>';
+  h += filterBar({route: 1, basis: 1, view: 1});
+  h += '<p class="legend noprint">Quarterly target = monthly target × 3. Weekly visit frequency is the planned number of visits per branch per week for ' + esc(L.c) + '.' + (R.hideNM ? ' <b>Not-merchandised branches are hidden while a route or basis filter is set.</b>' : '') + '</p>';
   // coverage
   const cov = chains.map(c => ({chain: c, m: R.M.filter(i => i.chain === c), n: R.N.filter(i => i.chain === c)}));
   h += '<div class="card"><h2>Branch coverage check — no branch left out</h2><div class="tw"><table><thead><tr><th>Chain</th><th>Sales rep</th><th class="r">Merchandised</th><th class="r">Not merchandised</th><th class="r">Total branches</th><th class="r">Nairobi</th><th class="r">Upcountry</th><th class="r">Coverage</th></tr></thead><tbody>' +
@@ -344,7 +344,7 @@ function rReport() {
     mroutes.map(rt => { const a = R.M.filter(i => i.route === rt); return '<tr><td><b>' + esc(rt) + '</b></td>' + mchains.map(c => { const x = mv(a.filter(i => i.chain === c)); return '<td class="r">' + (x ? fmt(x) : '<span class="muted">–</span>') + '</td>'; }).join('') + '<td class="r"><b>' + fmt(mv(a)) + '</b></td></tr>'; }).join('') +
     '<tr class="tot"><td>TOTAL</td>' + mchains.map(c => '<td class="r">' + fmt(mv(R.M.filter(i => i.chain === c))) + '</td>').join('') + '<td class="r">' + fmt(mv(R.M)) + '</td></tr></tbody></table></div></div>';
   // per-chain detail
-  const th = '<th>Branch</th><th>Basis</th><th>Region</th>' + (showQ3 ? '<th class="r">' + esc(L.p) + ' monthly</th><th class="r">' + esc(L.p) + ' quarterly</th>' : '') + (showQ4 ? '<th class="r">' + esc(L.c) + ' monthly</th><th class="r">' + esc(L.c) + ' quarterly</th>' : '') + '<th class="r">Visits</th><th class="r">Days</th><th class="r">Weeks</th><th>Last visit</th>';
+  const th = '<th>Branch</th><th>Basis</th><th>Region</th>' + (showQ3 ? '<th class="r">' + esc(L.p) + ' monthly</th><th class="r">' + esc(L.p) + ' quarterly</th>' : '') + (showQ4 ? '<th class="r">' + esc(L.c) + ' monthly</th><th class="r">' + esc(L.c) + ' quarterly</th>' : '') + '<th class="r">Weekly visit frequency</th>';
   const tcells = (t, pre) => (showQ3 ? '<td class="r">' + fmt(t.pm) + '</td><td class="r">' + fmt(t.pq) + '</td>' : '') + (showQ4 ? '<td class="r">' + fmt(t.cm) + '</td><td class="r">' + fmt(t.cq) + '</td>' : '');
   chains.forEach((c, ci) => {
     const m = R.M.filter(i => i.chain === c), n = R.N.filter(i => i.chain === c), ct = tot(m);
@@ -353,12 +353,12 @@ function rReport() {
     Array.from(new Set(m.map(i => i.route))).sort(natural).forEach(rt => {
       const a = m.filter(i => i.route === rt).sort((x, y) => natural(x.branch, y.branch)), t = tot(a);
       h += '<tr class="gh"><td colspan="' + nCols + '">' + esc(rt) + ' · ' + a.length + ' branch' + (a.length > 1 ? 'es' : '') + '</td></tr>';
-      a.forEach(i => { const s = stat(i.k);
+      a.forEach(i => {
         h += '<tr><td>' + esc(i.branch) + (i.prev && i.prev !== i.route ? ' <span class="chip a" title="Route in ' + esc(L.p) + '">was ' + esc(i.prev) + '</span>' : '') + '</td><td>' + esc(i.basis) + '</td><td>' + esc(i.region) + '</td>' + tcells(i) +
-          '<td class="r">' + (s.visits || '<span class="muted">0</span>') + '</td><td class="r">' + s.days + '</td><td class="r">' + s.weeks + '</td><td>' + (s.last || '<span class="chip bad">not visited</span>') + '</td></tr>'; });
-      h += '<tr class="sub"><td colspan="3">Route total — ' + esc(rt) + ' (' + a.length + ')</td>' + tcells(t) + '<td class="r">' + sum(a, i => stat(i.k).visits) + '</td><td class="r">' + sum(a, i => stat(i.k).days) + '</td><td class="r">' + sum(a, i => stat(i.k).weeks) + '</td><td>' + a.filter(i => stat(i.k).visits).length + '/' + a.length + ' visited</td></tr>';
+          '<td class="r">' + (i.wk == null ? '<span class="muted">—</span>' : fmt(i.wk)) + '</td></tr>'; });
+      h += '<tr class="sub"><td colspan="3">Route total — ' + esc(rt) + ' (' + a.length + ')</td>' + tcells(t) + '<td class="r">' + fmt(sum(a, i => i.wk || 0)) + '</td></tr>';
     });
-    h += '<tr class="tot"><td colspan="3">' + esc(c).toUpperCase() + ' — MERCHANDISED TOTAL (' + m.length + ')</td>' + tcells(ct) + '<td class="r">' + sum(m, i => stat(i.k).visits) + '</td><td class="r">' + sum(m, i => stat(i.k).days) + '</td><td class="r">' + sum(m, i => stat(i.k).weeks) + '</td><td>' + m.filter(i => stat(i.k).visits).length + '/' + m.length + ' visited</td></tr>';
+    h += '<tr class="tot"><td colspan="3">' + esc(c).toUpperCase() + ' — MERCHANDISED TOTAL (' + m.length + ')</td>' + tcells(ct) + '<td class="r">' + fmt(sum(m, i => i.wk || 0)) + '</td></tr>';
     if (n.length) {
       h += '<tr class="gh"><td colspan="' + nCols + '">NOT MERCHANDISED · ' + n.length + ' branch' + (n.length > 1 ? 'es' : '') + ' — no route, no target</td></tr>';
       n.sort((x, y) => natural(x.branch, y.branch)).forEach(i => h += '<tr><td>' + esc(i.branch) + '</td><td class="muted">—</td><td>' + esc(i.region) + '</td><td colspan="' + (nCols - 3) + '"><span class="chip warn">Not merchandised</span></td></tr>');
@@ -369,10 +369,9 @@ function rReport() {
   return h;
 }
 function exportCSV() {
-  const L = S.ql, R = reportData(), rows = [['Quarter', 'Chain', 'Sales Rep', 'Status', 'Route', 'Route in ' + L.p, 'Branch', 'Basis', 'Region', L.p + ' Monthly', L.p + ' Quarterly', L.c + ' Monthly', L.c + ' Quarterly', 'Visits', 'Days Visited', 'Weeks Visited', 'Last Visit', 'Period']];
+  const L = S.ql, R = reportData(), rows = [['Quarter', 'Chain', 'Sales Rep', 'Status', 'Route', 'Route in ' + L.p, 'Branch', 'Basis', 'Region', L.p + ' Monthly', L.p + ' Quarterly', L.c + ' Monthly', L.c + ' Quarterly', 'Weekly Visit Frequency']];
   R.M.concat(R.N).sort((a, b) => natural(a.chain, b.chain) || natural(a.route, b.route) || natural(a.branch, b.branch)).forEach(i => {
-    const s = stat(i.k);
-    rows.push([L.c, i.chain, repOf(i.chain), i.merch ? 'Merchandised' : 'Not merchandised', i.route, i.prev, i.branch, i.basis, i.region, i.pm, i.pq, i.cm, i.cq, i.merch ? s.visits : '', i.merch ? s.days : '', i.merch ? s.weeks : '', s.last, S.period.from + ' to ' + S.period.to]);
+    rows.push([L.c, i.chain, repOf(i.chain), i.merch ? 'Merchandised' : 'Not merchandised', i.route, i.prev, i.branch, i.basis, i.region, i.pm, i.pq, i.cm, i.cq, i.merch && i.wk != null ? i.wk : '']);
   });
   const csv = rows.map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], {type: 'text/csv'}));
