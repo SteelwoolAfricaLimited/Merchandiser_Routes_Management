@@ -420,18 +420,17 @@ function rNM() {
 function rVisits() {
   const F = S.f, M = flt(S.active.filter(i => i.merch), F).sort((a, b) => natural(a.chain, b.chain) || natural(a.route, b.route) || natural(a.branch, b.branch));
   const W = S.stats ? S.stats.totalWeeks : 0, L = S.ql;
-  let rows = M; if (F.unvisited) rows = M.filter(i => !stat(i.k).visits);
+  const rows = M;
   const qv = i => i.wk ? i.wk * 12 : 0, yld = i => qv(i) ? i.cq / qv(i) : null;
   const withF = rows.filter(i => qv(i) > 0), noF = rows.length - withF.length;
   const totWk = sum(rows, i => i.wk || 0), totQv = sum(rows, qv), totYield = totQv ? sum(withF, i => i.cq) / totQv : null;
-  let h = header('Visits &amp; Frequency', esc(L.c) + ' · planned visit frequency and yield per visit · record outlet visits below', '<button class="btn pri" data-a="visit">+ Record visit(s)</button>');
-  h += filterBar({route: 1, period: 1, extra: '<label>Show<select onchange="S.f.unvisited=this.value===\'1\';render()"><option value="0">All branches</option><option value="1"' + (F.unvisited ? ' selected' : '') + '>Not visited only</option></select></label>'});
-  const vis = M.filter(i => stat(i.k).visits);
+  let h = header('Visits &amp; Frequency', esc(L.c) + ' · planned visit frequency and yield per visit', '');
+  h += filterBar({route: 1, period: 1});
   h += '<div class="kpis"><div class="kpi"><small>Branches in view</small><b>' + rows.length + '</b><span>merchandised &amp; active</span></div>' +
     '<div class="kpi"><small>Planned visits per week</small><b>' + fmt(totWk) + '</b><span>all branches in view</span></div>' +
     '<div class="kpi a"><small>Planned visits per quarter</small><b>' + fmt(totQv) + '</b><span>weekly × 12</span></div>' +
     '<div class="kpi"><small>Avg yield per visit</small><b>' + (totYield == null ? '—' : fmt(totYield)) + '</b><span>' + esc(L.c) + ' quarterly target ÷ quarterly visits</span></div>' +
-    '<div class="kpi g"><small>Visited in period</small><b>' + vis.length + '</b><span>' + pct(vis.length, M.length) + '% of branches · ' + (M.length - vis.length) + ' not visited</span></div></div>';
+    '</div>';
   h += '<p class="legend">Quarterly visit frequency = weekly visit frequency × 12. Avg yield per visit = ' + esc(L.c) + ' quarterly target ÷ quarterly visit frequency.' +
     (noF ? ' <span class="chip warn">' + noF + ' branch(es) have no weekly frequency set</span> — set it with <b>Branches → select → Set weekly visits</b>.' : '') + '</p>';
   h += '<div class="card" style="padding:0"><div class="tw"><table><thead><tr><th>Chain</th><th>Route</th><th>Branch</th><th>Region</th><th class="r">Weekly visit frequency</th><th class="r">Quarterly visit frequency</th><th class="r">Monthly target</th><th class="r">Quarterly target</th><th class="r">Avg yield per visit</th></tr></thead><tbody>' +
