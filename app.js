@@ -80,8 +80,6 @@ async function reload(keepTab) {
     S.data = await run('getData', S.quarter);
     build();
     if (!S.period.from) applyPreset(S.period.preset, true);
-    S.stats = await run('getVisitStats', S.period.from, S.period.to);
-    rebuildStats();
     render();
   } catch (e) { if (!S.token) { busy(false); return; } toast(errMsg(e), true); $('#view').innerHTML = '<div class="card"><h3>Could not load data</h3><p>' + esc(errMsg(e)) + '</p></div>'; }
   busy(false);
@@ -146,7 +144,7 @@ async function changePeriod(p, from, to) {
   else applyPreset(p);
   if (S.period.from > S.period.to) { toast('"From" date is after "To" date.', true); return; }
   busy(true);
-  try { S.stats = await run('getVisitStats', S.period.from, S.period.to); rebuildStats(); S.vlog = null; render(); }
+  try { S.vlog = null; render(); }
   catch (e) { toast(errMsg(e), true); }
   busy(false);
 }
@@ -266,12 +264,6 @@ function insights(F) {
     const b = {}; M.forEach(i => b[i.basis] = (b[i.basis] || 0) + i.cq);
     out.push({cls: '', t: 'Target basis mix', d: Object.keys(b).map(k => k + ': ' + pct(b[k], T.cq) + '% (KES ' + fmt(b[k]) + ')').join(' · ')});
   }
-  if (S.stats) {
-    const vis = M.filter(i => stat(i.k).visits > 0), un = M.filter(i => stat(i.k).visits === 0), PS = S.stats;
-    if (M.length) out.push({cls: pct(vis.length, M.length) >= 90 ? 'ok' : pct(vis.length, M.length) >= 60 ? 'warn' : 'bad',
-      t: 'Visits ' + PS.from + ' → ' + PS.to + ': ' + vis.length + ' of ' + M.length + ' merchandised branches visited (' + pct(vis.length, M.length) + '%)',
-      d: un.length ? un.length + ' not visited at all in this period' + (un.length <= 6 ? ': ' + un.map(i => i.branch).join(', ') : ' — see Visits & Frequency') + '.' : 'Every merchandised branch was visited.'});
-  }
   if (S.hasPrev && !qd.pending.length) {
     const moved = M.filter(i => i.hadPrev && i.prev !== i.route), added = M.filter(i => !i.hadPrev), dropped = N.filter(i => i.hadPrev && !i.closedPrev);
     if (moved.length) out.push({cls: 'warn', t: moved.length + ' branch(es) changed route since ' + L.p, d: 'See Route Revisions for the before/after view.'});
@@ -285,14 +277,13 @@ function rDash() {
   const F = {chain: S.f.chain, region: S.f.region}, A = flt(S.active, F), M = A.filter(i => i.merch), N = A.filter(i => !i.merch), T = tot(M), L = S.ql, hp = S.hasPrev;
   const P = ptot(prevSet(F)), routes = new Set(M.map(i => i.route)).size, cov = coverageRows(F);
   let h = header('Dashboard &amp; Insights', esc(L.c) + ' · active branches only · quarterly target = monthly × 3' + (hp ? ' · compared with ' + esc(L.p) : ''), '<button class="btn" onclick="S.tab=\'report\';render()">Open full chain report →</button>');
-  h += startBanner() + filterBar({period: true});
+  h += startBanner() + filterBar({});
   h += '<div class="kpis">' +
     '<div class="kpi"><small>Active branches</small><b>' + A.length + '</b><span>' + M.length + ' merchandised · ' + N.length + ' not</span></div>' +
     '<div class="kpi ' + (pct(M.length, A.length) >= 90 ? 'g' : 'r') + '"><small>Coverage</small><b>' + pct(M.length, A.length) + '%</b><span>' + N.length + ' branches without a route</span></div>' +
     '<div class="kpi"><small>Routes</small><b>' + routes + '</b><span>' + (routes ? (M.length / routes).toFixed(1) : 0) + ' branches per route</span></div>' +
     (hp ? '<div class="kpi"><small>' + esc(L.p) + ' quarterly target</small><b>' + fmt(P.pq) + '</b><span>Monthly ' + fmt(P.pm) + ' × 3</span></div>' : '') +
-    '<div class="kpi a"><small>' + esc(L.c) + ' quarterly target</small><b>' + fmt(T.cq) + '</b><span>' + (hp && P.pq ? chg(T.cq, P.pq) + ' vs ' + esc(L.p) + ' · ' : '') + 'Monthly ' + fmt(T.cm) + ' × 3</span></div>' +
-    '<div class="kpi"><small>Visits in period</small><b>' + fmt(sum(M, i => stat(i.k).visits)) + '</b><span>' + M.filter(i => stat(i.k).visits).length + ' branches visited</span></div></div>';
+    '<div class="kpi a"><small>' + esc(L.c) + ' quarterly target</small><b>' + fmt(T.cq) + '</b><span>' + (hp && P.pq ? chg(T.cq, P.pq) + ' vs ' + esc(L.p) + ' · ' : '') + 'Monthly ' + fmt(T.cm) + ' × 3</span></div></div>';
   h += '<div class="card"><h2>Key insights</h2><div class="insights">' + insights(F).map(i => '<div class="ins ' + i.cls + '"><div><b>' + esc(i.t) + '</b>' + esc(i.d) + '</div></div>').join('') + '</div></div>';
   const cols = [['Chain', r => '<b>' + esc(r.chain) + '</b>', 'TOTAL'], ['Sales rep', r => esc(r.rep) || '<span class="muted">unassigned</span>', ''],
     ['Merchandised', r => r.m.length, M.length, 1], ['Not merch.', r => r.n.length ? '<span class="chip warn">' + r.n.length + '</span>' : '0', N.length, 1],
@@ -311,9 +302,6 @@ function rDash() {
   const byRoute = Object.keys(rt).map(k => ({l: k, v: rt[k]})).sort((a, b) => b.v - a.v).slice(0, 12);
   h += '<div class="grid2"><div class="card"><h2>' + esc(L.c) + ' quarterly target by chain</h2>' + hbars(byChain) + '<h2 style="margin-top:18px">By region</h2>' + hbars(rg) + '</div>' +
     '<div class="card"><h2>Top routes by ' + esc(L.c) + ' quarterly target</h2>' + hbars(byRoute) + '</div></div>';
-  if (S.stats && S.stats.weekly.length) {
-    h += '<div class="card"><h2>Visits per week (' + esc(S.stats.from) + ' → ' + esc(S.stats.to) + ')</h2>' + hbars(S.stats.weekly.slice(-16).map(w => ({l: 'Wk of ' + w.week.slice(5), v: w.visits, t: w.visits + ' visits · ' + w.branches + ' br.', a: 1}))) + '</div>';
-  }
   return h;
 }
 /* ================= CHAIN REPORT ================= */
@@ -418,7 +406,7 @@ function rNM() {
 /* ================= VISITS ================= */
 function rVisits() {
   const F = S.f, M = flt(S.active.filter(i => i.merch), F).sort((a, b) => natural(a.chain, b.chain) || natural(a.route, b.route) || natural(a.branch, b.branch));
-  const W = S.stats ? S.stats.totalWeeks : 0, L = S.ql;
+  const L = S.ql;
   const rows = M;
   const qv = i => i.wk ? i.wk * 12 : 0, yld = i => qv(i) ? i.cq / qv(i) : null;
   const withF = rows.filter(i => qv(i) > 0), noF = rows.length - withF.length;
