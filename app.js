@@ -254,34 +254,23 @@ function insights(F) {
     }
     const rg = {}; M.forEach(i => { const r = rg[i.region] || (rg[i.region] = {n: 0, v: 0}); r.n++; r.v += i.cq; });
     out.push({cls: '', t: 'Region split (' + L.c + ' quarterly)', d: Object.keys(rg).map(r => r + ': ' + rg[r].n + ' branches, KES ' + fmt(rg[r].v) + ' (' + pct(rg[r].v, T.cq) + '%)').join(' · ')});
-    const rt = {}; M.forEach(i => { const r = rt[i.route] || (rt[i.route] = {n: 0, v: 0}); r.n++; r.v += i.cq; });
-    const rk = Object.keys(rt);
-    if (rk.length > 1) {
-      const byV = rk.slice().sort((a, b) => rt[b].v - rt[a].v), byN = rk.slice().sort((a, b) => rt[b].n - rt[a].n), low = rk.slice().sort((a, b) => rt[a].n - rt[b].n)[0];
-      out.push({cls: rt[byN[0]].n > 3 * rt[low].n ? 'warn' : '', t: 'Heaviest route: ' + byV[0] + ' (KES ' + fmt(rt[byV[0]].v) + ' ' + L.c + ')',
-        d: 'Most branches: ' + byN[0] + ' with ' + rt[byN[0]].n + '. Fewest: ' + low + ' with ' + rt[low].n + '.' + (rt[byN[0]].n > 3 * rt[low].n ? ' Workload is uneven across routes — consider rebalancing.' : '')});
-    }
-    const b = {}; M.forEach(i => b[i.basis] = (b[i.basis] || 0) + i.cq);
-    out.push({cls: '', t: 'Target basis mix', d: Object.keys(b).map(k => k + ': ' + pct(b[k], T.cq) + '% (KES ' + fmt(b[k]) + ')').join(' · ')});
   }
   if (S.hasPrev && !qd.pending.length) {
-    const moved = M.filter(i => i.hadPrev && i.prev !== i.route), added = M.filter(i => !i.hadPrev), dropped = N.filter(i => i.hadPrev && !i.closedPrev);
-    if (moved.length) out.push({cls: 'warn', t: moved.length + ' branch(es) changed route since ' + L.p, d: 'See Route Revisions for the before/after view.'});
+    const added = M.filter(i => !i.hadPrev), dropped = N.filter(i => i.hadPrev && !i.closedPrev);
     if (added.length) out.push({cls: '', t: added.length + ' branch(es) newly merchandised in ' + L.c, d: 'They had no route or target in ' + L.p + '.'});
     if (dropped.length) out.push({cls: 'warn', t: dropped.length + ' branch(es) dropped from the plan since ' + L.p, d: 'They were merchandised in ' + L.p + ' but are not in ' + L.c + '. See Route Revisions.'});
   }
-  if (S.closedN) out.push({cls: '', t: S.closedN + ' closed branch(es) are excluded', d: 'Closed branches do not appear in any report, target total or coverage count for ' + L.c + '. Reopen them from the Branches tab.'});
   return out;
 }
 function invoiceCards(F) {
   const inv = S.data.invoices, L = S.ql, hp = S.hasPrev;
   if (!inv) return '';
-  if (!inv.found) return '<div class="card"><h2>Actual Sales — ' + esc(L.c) + '</h2><p class="muted">The "Invoices" sheet was not found in this workbook.</p></div>';
+  if (!inv.found) return '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><p class="muted">The "Invoices" sheet was not found in this workbook.</p></div>';
   const chains = S.data.chains.filter(c => !F.chain || c === F.chain), Mall = S.active.filter(i => i.merch);
   const tgt = c => sum(Mall.filter(i => i.chain === c), i => i.cq), val = c => (inv.q[c] || 0), pv = c => (inv.prev[c] || 0);
   const total = sum(chains, val), totalPrev = sum(chains, pv), totalTgt = sum(chains, tgt);
   const ach = (v, t) => !F.region && t ? pct(v, t) + '% of ' + esc(L.c) + ' target' : (t ? 'KES ' + fmt(t) + ' target' : 'no target set');
-  let h = '<div class="card"><h2>Actual Sales — ' + esc(L.c) + '</h2><div class="kpis">' +
+  let h = '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><div class="kpis">' +
     '<div class="kpi a"><small>Total invoiced</small><b>' + fmt(total) + '</b><span>' + (hp && totalPrev ? chg(total, totalPrev) + ' vs ' + esc(L.p) + ' (KES ' + fmt(totalPrev) + ') · ' : '') + ach(total, totalTgt) + '</span></div>' +
     chains.map(c => '<div class="kpi"><small>' + esc(c) + '</small><b>' + fmt(val(c)) + '</b><span>' + (hp && pv(c) ? chg(val(c), pv(c)) + ' vs ' + esc(L.p) + ' · ' : '') + ach(val(c), tgt(c)) + '</span></div>').join('') + '</div>' +
     '<p class="legend">Sum of the Invoices sheet for ' + esc(L.c) + ', in KES, per chain.' + (F.region ? ' Invoice figures are per chain, so the region filter does not apply to them.' : '') + '</p>';
@@ -394,7 +383,7 @@ function rBranches() {
   h += '<div class="bar">' + sel('Chain', 'chain', S.data.chains, 'All chains') + sel('Region', 'region', S.data.regions, 'All regions') +
     '<label>List<select onchange="S.blist=this.value;render()"><option value="">Merchandised + Not merchandised</option><option value="plan"' + (S.blist === 'plan' ? ' selected' : '') + '>Merchandised only</option><option value="nm"' + (S.blist === 'nm' ? ' selected' : '') + '>Not Merchandised only</option></select></label>' +
     '<label>Status<select onchange="S.bstatus=this.value;render()"><option value="active">Active</option><option value="closed"' + (S.bstatus === 'closed' ? ' selected' : '') + '>Closed</option><option value="all"' + (S.bstatus === 'all' ? ' selected' : '') + '>All</option></select></label>' +
-    '<label>Search<input id="bq" value="' + esc(S.bq) + '" placeholder="branch, route…" oninput="S.bq=this.value;clearTimeout(window._bt);window._bt=setTimeout(()=>{render();const e=$(\'#bq\');e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)"></label></div>';
+    '<label>Search<input id="bq" value="' + esc(S.bq) + '" placeholder="branch, route…" oninput="S.bq=this.value;clearTimeout(window._bt);window._bt=setTimeout(()=>{render();const e=$(\'#bq\');e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)"></label><button class="btn" data-a="recent" title="The last 5 edits made on any branch">🕘 Recent edits</button></div>';
   if (n) h += '<div class="sel-bar"><b>' + n + ' selected</b><button class="btn sm" data-a="bulk-revise">Revise route</button><button class="btn sm" data-a="bulk-weekly">Set weekly visits</button><button class="btn sm" data-a="bulk-close">Mark closed</button><button class="btn sm" data-a="bulk-open">Reopen</button><button class="btn sm" data-a="bulk-unassign">Move to Not Merchandised</button><button class="btn sm" data-a="bulk-assign">Assign to route…</button><button class="btn sm" data-a="bulk-delete">Delete</button><button class="btn sm" data-a="clearsel">Clear</button></div>';
   h += '<div class="card" style="padding:0"><div class="tw"><table><thead><tr><th><input type="checkbox" data-selall></th><th>Chain</th><th>Branch</th><th>Status</th><th>Route</th><th>Route in ' + esc(S.ql.p) + '</th><th>Basis</th><th>Region</th><th class="r">' + esc(S.ql.p) + ' monthly</th><th class="r">' + esc(S.ql.c) + ' monthly</th><th class="r">' + esc(S.ql.c) + ' quarterly</th><th></th></tr></thead><tbody>' +
     shown.map(i => '<tr class="' + (i.closed ? 'closed' : '') + '"><td><input type="checkbox" data-sel="' + esc(i.k) + '"' + (S.sel[i.k] ? ' checked' : '') + '></td><td>' + esc(i.chain) + '</td><td><b>' + esc(i.branch) + '</b></td><td>' + (i.closed ? '<span class="chip bad">Closed</span>' : i.merch ? '<span class="chip ok">Merchandised</span>' : '<span class="chip warn">Not merchandised</span>') + '</td><td>' + esc(i.route) + '</td><td>' + (i.prev && i.prev !== i.route ? esc(i.prev) : '<span class="muted">' + esc(i.prev) + '</span>') + '</td><td>' + esc(i.basis) + '</td><td>' + esc(i.region) + '</td><td class="r">' + (i.hadPrev ? fmt(i.pm) : '') + '</td><td class="r">' + (i.merch ? fmt(i.cm) : '') + '</td><td class="r">' + (i.merch ? fmt(i.cq) : '') + '</td><td><button class="btn sm" data-a="edit" data-k="' + esc(i.k) + '">Edit</button> ' + (i.closed ? '<button class="btn sm" data-a="reopen" data-k="' + esc(i.k) + '">Reopen</button>' : '<button class="btn sm bad" data-a="close" data-k="' + esc(i.k) + '">Close</button>') + '</td></tr>').join('') +
@@ -560,6 +549,18 @@ function reviseForm(keys) {
   openModal('Revise route — ' + esc(S.ql.c), routeList() + '<p>Move <b>' + keys.length + '</b> branch(es) to a new route for <b>' + esc(S.ql.c) + '</b>.' + (S.hasPrev ? ' ' + esc(S.ql.p) + ' keeps its routes, so the two quarters can be compared.' : '') + '</p><div class="form"><label>New route<input id="f-route" list="routes" placeholder="Pick or type a route"></label><label>Reason (optional)<input id="f-note"></label></div>',
     '<button class="btn" data-a="mclose">Cancel</button><button class="btn pri" data-a="save-revise" data-keys="' + esc(JSON.stringify(keys)) + '">Move branches</button>');
 }
+async function recentEdits() {
+  busy(true);
+  let rows;
+  try { rows = await run('getChangeLog', 5, true); } catch (e) { busy(false); toast(errMsg(e), true); return; }
+  busy(false);
+  const tone = a => /closed|deleted/i.test(a) ? 'bad' : /reopened|assigned|added/i.test(a) ? 'ok' : /not merchandised/i.test(a) ? 'warn' : 'a';
+  const body = '<p class="hint">The last ' + (rows.length || 5) + ' edits made on any branch' + (isSuper() ? '' : ' of your chain(s)') + ', newest first — a reminder of where you stopped.</p>' +
+    (rows.length ? rows.map(r => '<div class="ins" style="margin:8px 0"><div><span class="chip ' + tone(r.action) + '">' + esc(r.action) + '</span> <b>' + esc(r.branch) + '</b> <span class="muted">· ' + esc(r.chain) + '</span><br>' +
+      (r.from || r.to ? esc(r.from || '—') + ' → ' + esc(r.to || '—') + '<br>' : '') + (r.note ? esc(r.note) + '<br>' : '') +
+      '<span class="muted">by <b>' + esc(r.user) + '</b> · ' + esc(r.ts) + '</span></div></div>').join('') : '<div class="muted">No branch edits have been recorded yet.</div>');
+  openModal('Recent branch edits', body, '<button class="btn" onclick="closeModal();S.tab=\'rev\';render()">Full change log</button><button class="btn pri" data-a="mclose">Close</button>');
+}
 function weeklyForm(keys) {
   const chains = Array.from(new Set(keys.map(k => S.byKey[k].chain)));
   openModal('Set weekly visit frequency — ' + esc(S.ql.c), '<p>Applies to <b>' + keys.length + '</b> branch(es) of ' + esc(chains.join(', ')) + ' for <b>' + esc(S.ql.c) + '</b>. Tip: filter the Branches tab by chain and tick the top checkbox to set a whole chain at once.</p>' +
@@ -630,6 +631,7 @@ document.addEventListener('click', async ev => {
   if (a === 'bulk-delete') { if (!confirm('Permanently delete ' + selKeys().length + ' branch(es) from EVERY quarter, including their route and target history? Use this only for data-entry mistakes — use Close for stores that shut.')) return; return act('deleteBranches', selKeys().map(toItem)); }
   if (a === 'visit') return visitForm();
   if (a === 'delvisit') { if (!confirm('Delete this visit record?')) return; return act('deleteVisits', [el.dataset.id]); }
+  if (a === 'recent') return recentEdits();
   if (a === 'startq') return startForm();
   if (a === 'save-start') return act('startQuarter', S.quarter, val('f-factor'), val('f-note'));
   if (a === 'addchain') { const n = prompt('New chain name:'); if (n && norm(n)) { const tb = $('#reps tbody'); const tr = document.createElement('tr'); tr.innerHTML = '<td><input class="rc" value="' + esc(norm(n)) + '"></td><td><input class="rr" placeholder="Name"></td><td><input class="rt"></td>'; tb.appendChild(tr); } return; }
