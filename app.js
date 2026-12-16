@@ -273,6 +273,21 @@ function insights(F) {
   if (S.closedN) out.push({cls: '', t: S.closedN + ' closed branch(es) are excluded', d: 'Closed branches do not appear in any report, target total or coverage count for ' + L.c + '. Reopen them from the Branches tab.'});
   return out;
 }
+function invoiceCards(F) {
+  const inv = S.data.invoices, L = S.ql, hp = S.hasPrev;
+  if (!inv) return '';
+  if (!inv.found) return '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><p class="muted">The "Invoices" sheet was not found in this workbook.</p></div>';
+  const chains = S.data.chains.filter(c => !F.chain || c === F.chain), Mall = S.active.filter(i => i.merch);
+  const tgt = c => sum(Mall.filter(i => i.chain === c), i => i.cq), val = c => (inv.q[c] || 0), pv = c => (inv.prev[c] || 0);
+  const total = sum(chains, val), totalPrev = sum(chains, pv), totalTgt = sum(chains, tgt);
+  const ach = (v, t) => !F.region && t ? pct(v, t) + '% of ' + esc(L.c) + ' target' : (t ? 'KES ' + fmt(t) + ' target' : 'no target set');
+  let h = '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><div class="kpis">' +
+    '<div class="kpi a"><small>Total invoiced</small><b>' + fmt(total) + '</b><span>' + (hp && totalPrev ? chg(total, totalPrev) + ' vs ' + esc(L.p) + ' (KES ' + fmt(totalPrev) + ') · ' : '') + ach(total, totalTgt) + '</span></div>' +
+    chains.map(c => '<div class="kpi"><small>' + esc(c) + '</small><b>' + fmt(val(c)) + '</b><span>' + (hp && pv(c) ? chg(val(c), pv(c)) + ' vs ' + esc(L.p) + ' · ' : '') + ach(val(c), tgt(c)) + '</span></div>').join('') + '</div>' +
+    '<p class="legend">Sum of the Invoices sheet for ' + esc(L.c) + ', in KES, per chain.' + (F.region ? ' Invoice figures are per chain, so the region filter does not apply to them.' : '') + '</p>';
+  if (inv.unmatched.length) h += '<p class="legend"><span class="chip warn">Not matched to a chain</span> ' + inv.unmatched.map(u => esc(u.name) + ' (KES ' + fmt(u.amount) + ')').join(', ') + ' — check the spelling in the Invoices sheet, column L.</p>';
+  return h + '</div>';
+}
 function rDash() {
   const F = {chain: S.f.chain, region: S.f.region}, A = flt(S.active, F), M = A.filter(i => i.merch), N = A.filter(i => !i.merch), T = tot(M), L = S.ql, hp = S.hasPrev;
   const P = ptot(prevSet(F)), routes = new Set(M.map(i => i.route)).size, cov = coverageRows(F);
@@ -284,6 +299,7 @@ function rDash() {
     '<div class="kpi"><small>Routes</small><b>' + routes + '</b><span>' + (routes ? (M.length / routes).toFixed(1) : 0) + ' branches per route</span></div>' +
     (hp ? '<div class="kpi"><small>' + esc(L.p) + ' quarterly target</small><b>' + fmt(P.pq) + '</b><span>Monthly ' + fmt(P.pm) + ' × 3</span></div>' : '') +
     '<div class="kpi a"><small>' + esc(L.c) + ' quarterly target</small><b>' + fmt(T.cq) + '</b><span>' + (hp && P.pq ? chg(T.cq, P.pq) + ' vs ' + esc(L.p) + ' · ' : '') + 'Monthly ' + fmt(T.cm) + ' × 3</span></div></div>';
+  h += invoiceCards(F);
   h += '<div class="card"><h2>Key insights</h2><div class="insights">' + insights(F).map(i => '<div class="ins ' + i.cls + '"><div><b>' + esc(i.t) + '</b>' + esc(i.d) + '</div></div>').join('') + '</div></div>';
   const cols = [['Chain', r => '<b>' + esc(r.chain) + '</b>', 'TOTAL'], ['Sales rep', r => esc(r.rep) || '<span class="muted">unassigned</span>', ''],
     ['Merchandised', r => r.m.length, M.length, 1], ['Not merch.', r => r.n.length ? '<span class="chip warn">' + r.n.length + '</span>' : '0', N.length, 1],
