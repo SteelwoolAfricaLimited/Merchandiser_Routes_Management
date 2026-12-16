@@ -276,12 +276,12 @@ function insights(F) {
 function invoiceCards(F) {
   const inv = S.data.invoices, L = S.ql, hp = S.hasPrev;
   if (!inv) return '';
-  if (!inv.found) return '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><p class="muted">The "Invoices" sheet was not found in this workbook.</p></div>';
+  if (!inv.found) return '<div class="card"><h2>Actual Sales — ' + esc(L.c) + '</h2><p class="muted">The "Invoices" sheet was not found in this workbook.</p></div>';
   const chains = S.data.chains.filter(c => !F.chain || c === F.chain), Mall = S.active.filter(i => i.merch);
   const tgt = c => sum(Mall.filter(i => i.chain === c), i => i.cq), val = c => (inv.q[c] || 0), pv = c => (inv.prev[c] || 0);
   const total = sum(chains, val), totalPrev = sum(chains, pv), totalTgt = sum(chains, tgt);
   const ach = (v, t) => !F.region && t ? pct(v, t) + '% of ' + esc(L.c) + ' target' : (t ? 'KES ' + fmt(t) + ' target' : 'no target set');
-  let h = '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><div class="kpis">' +
+  let h = '<div class="card"><h2>Actual Sales — ' + esc(L.c) + '</h2><div class="kpis">' +
     '<div class="kpi a"><small>Total invoiced</small><b>' + fmt(total) + '</b><span>' + (hp && totalPrev ? chg(total, totalPrev) + ' vs ' + esc(L.p) + ' (KES ' + fmt(totalPrev) + ') · ' : '') + ach(total, totalTgt) + '</span></div>' +
     chains.map(c => '<div class="kpi"><small>' + esc(c) + '</small><b>' + fmt(val(c)) + '</b><span>' + (hp && pv(c) ? chg(val(c), pv(c)) + ' vs ' + esc(L.p) + ' · ' : '') + ach(val(c), tgt(c)) + '</span></div>').join('') + '</div>' +
     '<p class="legend">Sum of the Invoices sheet for ' + esc(L.c) + ', in KES, per chain.' + (F.region ? ' Invoice figures are per chain, so the region filter does not apply to them.' : '') + '</p>';
