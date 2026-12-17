@@ -265,12 +265,12 @@ function insights(F) {
 function invoiceCards(F) {
   const inv = S.data.invoices, L = S.ql, hp = S.hasPrev;
   if (!inv) return '';
-  if (!inv.found) return '<div class="card"><h2>Actual Sales — ' + esc(L.c) + '</h2><p class="muted">The "Invoices" sheet was not found in this workbook.</p></div>';
+  if (!inv.found) return '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><p class="muted">The "Invoices" sheet was not found in this workbook.</p></div>';
   const chains = S.data.chains.filter(c => !F.chain || c === F.chain), Mall = S.active.filter(i => i.merch);
   const tgt = c => sum(Mall.filter(i => i.chain === c), i => i.cq), val = c => (inv.q[c] || 0), pv = c => (inv.prev[c] || 0);
   const total = sum(chains, val), totalPrev = sum(chains, pv), totalTgt = sum(chains, tgt);
   const ach = (v, t) => !F.region && t ? pct(v, t) + '% of ' + esc(L.c) + ' target' : (t ? 'KES ' + fmt(t) + ' target' : 'no target set');
-  let h = '<div class="card"><h2>Actual Sales — ' + esc(L.c) + '</h2><div class="kpis">' +
+  let h = '<div class="card"><h2>Actual invoices — ' + esc(L.c) + '</h2><div class="kpis">' +
     '<div class="kpi a"><small>Total invoiced</small><b>' + fmt(total) + '</b><span>' + (hp && totalPrev ? chg(total, totalPrev) + ' vs ' + esc(L.p) + ' (KES ' + fmt(totalPrev) + ') · ' : '') + ach(total, totalTgt) + '</span></div>' +
     chains.map(c => '<div class="kpi"><small>' + esc(c) + '</small><b>' + fmt(val(c)) + '</b><span>' + (hp && pv(c) ? chg(val(c), pv(c)) + ' vs ' + esc(L.p) + ' · ' : '') + ach(val(c), tgt(c)) + '</span></div>').join('') + '</div>' +
     '<p class="legend">Sum of the Invoices sheet for ' + esc(L.c) + ', in KES, per chain.' + (F.region ? ' Invoice figures are per chain, so the region filter does not apply to them.' : '') + '</p>';
@@ -321,7 +321,7 @@ function rReport() {
   const T = tot(R.M);
   const nTgt = (showQ3 ? 2 : 0) + (showQ4 ? 2 : 0), nCols = 3 + nTgt + 1;
   let h = header('Chain Reports', esc(L.c) + ' · merchandised and not-merchandised branches per chain · closed branches excluded',
-    '<button class="btn" onclick="exportCSV()">Download CSV</button> <button class="btn dark" onclick="window.print()">Print / Save PDF</button>');
+    '<button class="btn" onclick="exportExcel()">Download Excel</button> <button class="btn dark" onclick="window.print()">Print / Save PDF</button>');
   h += filterBar({route: 1, basis: 1, view: 1});
   h += '<p class="legend noprint">Quarterly target = monthly target × 3. Weekly visit frequency is the planned number of visits per branch per week for ' + esc(L.c) + '.' + (R.hideNM ? ' <b>Not-merchandised branches are hidden while a route or basis filter is set.</b>' : '') + '</p>';
   // coverage
@@ -361,14 +361,58 @@ function rReport() {
   if (!chains.length) h += '<div class="card empty">No branches match these filters.</div>';
   return h;
 }
-function exportCSV() {
+/* ---- Excel (.xlsx) writer: no library needed, works offline ---- */
+const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) {                     // files: [{name, data(string)}] -> Uint8Array (uncompressed zip)
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    const head = Uint8Array.from([0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), 0, 0]);
+    parts.push(head, name, data);
+    central.push(Uint8Array.from([0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(off)]), name);
+    off += head.length + name.length + data.length;
+  });
+  const cdSize = central.reduce((n, x) => n + x.length, 0);
+  const end = Uint8Array.from([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), 0, 0]);
+  const all = parts.concat(central, [end]), out = new Uint8Array(all.reduce((n, x) => n + x.length, 0)); let p = 0;
+  all.forEach(x => { out.set(x, p); p += x.length; });
+  return out;
+}
+function xlsxBlob(rows, sheetName, widths) {   // rows[0] = header; numbers stay numbers
+  const xe = v => String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+  const sheetData = rows.map((r, ri) => '<row r="' + (ri + 1) + '"' + (ri === 0 ? ' ht="30" customHeight="1"' : '') + '>' + r.map((v, ci) => {
+    const ref = col(ci) + (ri + 1);
+    if (v === '' || v == null) return '';
+    if (ri === 0) return '<c r="' + ref + '" s="1" t="inlineStr"><is><t>' + xe(v) + '</t></is></c>';
+    if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '" s="2"><v>' + v + '</v></c>';
+    return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xe(v) + '</t></is></c>';
+  }).join('') + '</row>').join('');
+  const last = col(rows[0].length - 1) + rows.length;
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:' + last + '"/>' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>' +
+    '<cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols><sheetData>' + sheetData + '</sheetData><autoFilter ref="A1:' + last + '"/></worksheet>';
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files = [
+    {name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+    {name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + xe(sheetName.slice(0, 31)) + '" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF26343F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+    {name: 'xl/worksheets/sheet1.xml', data: sheet}
+  ];
+  return new Blob([zipStore(files)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function exportExcel() {
   const L = S.ql, R = reportData(), rows = [['Quarter', 'Chain', 'Sales Rep', 'Status', 'Route', 'Route in ' + L.p, 'Branch', 'Basis', 'Region', L.p + ' Monthly', L.p + ' Quarterly', L.c + ' Monthly', L.c + ' Quarterly', 'Weekly Visit Frequency']];
   R.M.concat(R.N).sort((a, b) => natural(a.chain, b.chain) || natural(a.route, b.route) || natural(a.branch, b.branch)).forEach(i => {
     rows.push([L.c, i.chain, repOf(i.chain), i.merch ? 'Merchandised' : 'Not merchandised', i.route, i.prev, i.branch, i.basis, i.region, i.pm, i.pq, i.cm, i.cq, i.merch && i.wk != null ? i.wk : '']);
   });
-  const csv = rows.map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], {type: 'text/csv'}));
-  a.download = 'Steelwool_Route_Report_' + S.data.quarter.id + '_' + S.data.today + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(xlsxBlob(rows, 'Route Report ' + L.c, [10, 14, 18, 16, 16, 16, 30, 20, 12, 14, 14, 14, 14, 14]));
+  a.download = 'Steelwool_Route_Report_' + S.data.quarter.id + '_' + S.data.today + '.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 /* ================= BRANCHES ================= */
